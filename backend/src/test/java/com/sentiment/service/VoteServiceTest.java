@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
 import java.util.Map;
+import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -16,6 +17,11 @@ class VoteServiceTest {
         voteService = new VoteService();
     }
 
+    // ── Helpers ──────────────────────────────────────────────────────────────
+    private String newSession() { return UUID.randomUUID().toString(); }
+
+    // ── Tests ─────────────────────────────────────────────────────────────────
+
     @Test
     void initialCountsAreAllZero() {
         Map<String, Long> results = voteService.getResults();
@@ -25,9 +31,9 @@ class VoteServiceTest {
 
     @Test
     void castVoteIncrementsCorrectCounter() {
-        voteService.castVote("rocket");
-        voteService.castVote("rocket");
-        voteService.castVote("fire");
+        voteService.castVote("rocket",   newSession());
+        voteService.castVote("rocket",   newSession());
+        voteService.castVote("fire",     newSession());
 
         Map<String, Long> results = voteService.getResults();
         assertEquals(2L, results.get("rocket"));
@@ -37,18 +43,51 @@ class VoteServiceTest {
     }
 
     @Test
+    void sameSessionCannotVoteTwice() {
+        String session = newSession();
+        voteService.castVote("rocket", session);
+
+        assertThrows(VoteService.DuplicateVoteException.class,
+                () -> voteService.castVote("fire", session));
+    }
+
+    @Test
+    void differentSessionsCanVoteSameEmoji() {
+        assertDoesNotThrow(() -> {
+            voteService.castVote("rocket", newSession());
+            voteService.castVote("rocket", newSession());
+            voteService.castVote("rocket", newSession());
+        });
+        assertEquals(3L, voteService.getResults().get("rocket"));
+    }
+
+    @Test
     void castVoteThrowsForUnknownEmoji() {
         assertThrows(IllegalArgumentException.class,
-                () -> voteService.castVote("unknown_emoji"));
+                () -> voteService.castVote("unknown_emoji", newSession()));
     }
 
     @Test
     void allValidEmojisAccepted() {
         assertDoesNotThrow(() -> {
-            voteService.castVote("rocket");
-            voteService.castVote("sleeping");
-            voteService.castVote("thinking");
-            voteService.castVote("fire");
+            voteService.castVote("rocket",   newSession());
+            voteService.castVote("sleeping", newSession());
+            voteService.castVote("thinking", newSession());
+            voteService.castVote("fire",     newSession());
         });
+    }
+
+    @Test
+    void resetClearsVotesAndSessions() {
+        String session = newSession();
+        voteService.castVote("rocket", session);
+
+        voteService.resetAll();
+
+        // Counts should be zero
+        voteService.getResults().values().forEach(c -> assertEquals(0L, c));
+
+        // Same session should be allowed to vote again after reset
+        assertDoesNotThrow(() -> voteService.castVote("fire", session));
     }
 }
